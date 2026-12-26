@@ -1,7 +1,7 @@
 # SDD: Panel toggle labels
 
 - **Repo:** `01_project/o000o_active/mount-replay`
-- **Status:** `approved`
+- **Status:** `implemented`
 - **Date:** 2026-10-16
 - **Related:** `docs/modules.md`, [004](004-aside-panel-toggles.md)
 
@@ -58,3 +58,4 @@
 | --- | --- | --- |
 | 2026-10-16 | draft | Number plus the short name; words follow the language |
 | 2026-10-16 | approved | User said yes |
+| 2026-12-26 | implemented | Header toggles already render `01 Record` … `06 Credits` in EN / zh / ms |

@@ -16,6 +16,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "i18n": "node scripts/i18n-check.mjs",
+    "lint": "node scripts/docs-check.mjs && node scripts/data-check.mjs && node scripts/cited-check.mjs",
+    "data": "node scripts/data-check.mjs --write",
+    "test": "npm run i18n && npm run lint",
     "smoke": "node scripts/smoke.mjs",
     "smoke:base": "node scripts/smoke-base.mjs"
   },

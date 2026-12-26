@@ -2,10 +2,11 @@
 // Usage: node scripts/bench-import.mjs [baseUrl] [N]
 import { chromium } from 'playwright-core';
 import { mkdirSync, copyFileSync } from 'node:fs';
+import { chromePath, chromeArgs } from './chrome.mjs';
 const base = process.argv[2] || 'http://127.0.0.1:4173/'; const N = +(process.argv[3] || 20);
 const src = new URL('./fixtures/heic-iphone7.heic', import.meta.url).pathname; mkdirSync('/tmp/mr-bench', { recursive: true });
 const files = Array.from({ length: N }, (_, i) => { const f = `/tmp/mr-bench/IMG_${String(i).padStart(3, '0')}.heic`; copyFileSync(src, f); return f; });
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=metal'] });
+const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: chromeArgs() });
 const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 await p.goto(`${base}?autoplay=0`, { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.__mr?.ready);
 // longest main-thread stall while importing (rAF gaps)
