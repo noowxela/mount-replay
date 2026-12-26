@@ -8,3 +8,14 @@ Rules
 - Media stays client-side: no network requests with user files, no analytics.
 - Before committing: `npm run typecheck && npm run i18n && npm run build`, then the smoke check with no console errors.
 - Respect `prefers-reduced-motion` (no autoplay, no sweep, instant camera moves).
+
+## Verification and rules
+
+After changing the page, prove it still works with [`.cursor/skills/verify-mount-replay/SKILL.md`](.cursor/skills/verify-mount-replay/SKILL.md).
+
+| Rule | Enforced by |
+| --- | --- |
+| Type errors and build failures do not reach `main` | `npm run typecheck` and `npm run build` in CI `.github/workflows/ci.yml` |
+| `src/i18n.ts` EN / zh / ms stay in sync | `npm run i18n` in CI |
+| No phantom document scroll (fixed once in 63db3e9) | `npm run smoke` asserts it locally; not in CI because it needs a GPU-like Chrome |
+| Browser checks find Chrome through `CHROME_PATH` | `scripts/smoke.mjs` defaults to the macOS Chrome path; set `CHROME_PATH` elsewhere |
