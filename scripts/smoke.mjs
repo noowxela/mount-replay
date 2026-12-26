@@ -3,9 +3,10 @@
 // Usage: npm run build && npx vite preview --port 4173 &  then  node scripts/smoke.mjs [baseUrl] [shotsDir]
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync, copyFileSync } from 'node:fs';
+import { chromePath, chromeArgs } from './chrome.mjs';
+import { runRuleChecks } from './smoke-rules.mjs';
 const base = process.argv[2] || 'http://127.0.0.1:4173/'; const out = process.argv[3] || 'shots'; mkdirSync(out, { recursive: true });
-const exe = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const browser = await chromium.launch({ executablePath: exe, headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=metal'] });
+const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: chromeArgs() });
 const errors = [], bad = []; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // a tiny JPEG with EXIF DateTimeOriginal 2024:05:11 09:40:00 (day 1, on the way up)
 function exifJpeg(when = '2024:05:11 09:40:00') {
@@ -59,12 +60,13 @@ const d = await open('desktop-en', 'lang=en', { width: 1600, height: 900 });
 const c0 = await d.evaluate(() => window.__mr.clock); await sleep(2000); const c1 = await d.evaluate(() => window.__mr.clock);
 if (!(c1 > c0)) bad.push('replay does not advance');
 await d.screenshot({ path: `${out}/01-desktop-en-auto.png` });
-await d.evaluate(() => { window.__mr.clock = window.__mr.I.gap.from - 300; }); await sleep(1500);
-const nightShown = await d.evaluate(() => !document.getElementById('night').classList.contains('hidden'));
+await d.evaluate(() => { window.__mr.clock = window.__mr.I.gap.from - 300; });
+const nightShown = await d.waitForFunction(() => !document.getElementById('night').classList.contains('hidden'), null, { timeout: 20000 }).then(() => true).catch(() => false);
 if (!nightShown) bad.push('night card not shown at the overnight gap'); else await d.screenshot({ path: `${out}/02-desktop-night-card.png` });
-await sleep(3500); const after = await d.evaluate(() => window.__mr.clock); if (!(after >= 86400 + 2.5 * 3600 - 1)) bad.push(`overnight not skipped (clock ${after})`);
+const skipped = await d.waitForFunction(() => window.__mr.clock >= 86400 + 2.5 * 3600 - 1, null, { timeout: 20000 }).then(() => true).catch(() => false);
+const after = await d.evaluate(() => window.__mr.clock); if (!skipped) bad.push(`overnight not skipped (clock ${after})`);
 await d.click('#play'); await d.click('[data-view="oblique"]'); await sleep(2200); await d.screenshot({ path: `${out}/03-desktop-oblique-paused.png` });
-await d.setInputFiles('#file', `${out}/_test.jpg`); await sleep(1500);
+await d.setInputFiles('#file', `${out}/_test.jpg`); await d.waitForFunction(() => window.__mr.media().some((m) => m.name === '_test.jpg'), null, { timeout: 20000 });
 const placed = await d.evaluate(() => window.__mr.media().map((m) => ({ how: m.how, t: m.t, along: m.along })));
 if (placed[0]?.how !== 'time') bad.push(`test photo not placed by time: ${JSON.stringify(placed)}`);
 // HEIC: decoded to JPEG for display (heic2any in Chrome), metadata from the original file
@@ -91,7 +93,8 @@ await d.evaluate(() => { const li = [...document.querySelectorAll('#media-list l
 const heicShown = await d.evaluate(() => { const img = document.querySelector('#viewer-body img'); return !!img && img.naturalWidth > 0; });
 await noScroll(d, 'viewer open'); if (!heicShown) bad.push('HEIC not shown in the viewer'); else await d.screenshot({ path: `${out}/09-desktop-heic-viewer.png` });
 await d.click('#viewer-close'); await noScroll(d, 'viewer closed');
-await d.setInputFiles('#file', extraFiles); await sleep(1500);
+const beforeExtra = await d.evaluate(() => window.__mr.media().length);
+await d.setInputFiles('#file', extraFiles); await d.waitForFunction((n) => window.__mr.media().length >= n, beforeExtra + extraFiles.length, { timeout: 30000 });
 const overlaps = await d.evaluate(() => { const r = [...document.querySelectorAll('#chart .media circle')].map((c) => c.getBoundingClientRect()); let n = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right - 1 && r[j].left < r[i].right - 1 && r[i].top < r[j].bottom - 1 && r[j].top < r[i].bottom - 1) n++; return { n, markers: r.length, clusters: document.querySelectorAll('#chart .cluster').length }; });
 await d.evaluate(() => document.querySelector('#chart .cluster')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))); await sleep(300);
 if (await d.evaluate(() => document.getElementById('chart-picker').classList.contains('hidden'))) bad.push('cluster picker did not open'); await noScroll(d, 'picker open'); await d.keyboard.press('Escape');
@@ -132,17 +135,19 @@ const hw = Object.fromEntries(anchored.items.map(([n, h]) => [n, h]));
 if (anchored.day1 !== '2026-03-02' || hw['_a0.jpg'] !== 'time' || hw['_a1.jpg'] !== 'time' || hw['_a2.jpg'] !== 'time' || hw['_a3.jpg'] !== 'late') bad.push(`time-of-day anchoring wrong: ${JSON.stringify(anchored)}`);
 const hint = await a.evaluate(() => !document.getElementById('media-hint').classList.contains('hidden') && document.getElementById('media-hint').textContent);
 if (!hint) bad.push('no-GPS hint not shown');
+await d.close(); await a.close();
 // zh + ms text present
-for (const lg of ['zh', 'ms']) { const p = await open(`desktop-${lg}`, `lang=${lg}&autoplay=0`, { width: 1440, height: 900 }); const h = await p.textContent('.cps h2'); if (!h || /Checkpoints/.test(h)) bad.push(`${lg} not translated (${h})`); if (lg === 'zh') await p.screenshot({ path: `${out}/06-desktop-zh.png` }); }
+for (const lg of ['zh', 'ms']) { const p = await open(`desktop-${lg}`, `lang=${lg}&autoplay=0`, { width: 1440, height: 900 }); const h = await p.textContent('.cps h2'); if (!h || /Checkpoints/.test(h)) bad.push(`${lg} not translated (${h})`); if (lg === 'zh') await p.screenshot({ path: `${out}/06-desktop-zh.png` }); await p.close(); }
 // mobile
 const m = await open('mobile', 'lang=en', { width: 390, height: 844 }); await m.screenshot({ path: `${out}/07-mobile-390x844.png` }); await m.screenshot({ path: `${out}/08-mobile-390x844-full.png`, fullPage: true });
 const mticks = await m.evaluate(() => { const ys = [...document.querySelectorAll('#chart .ytick')].map((t) => t.getBoundingClientRect().top).sort((a, b) => a - b); return { n: ys.length, minGap: Math.min(...ys.slice(1).map((v, i) => v - ys[i])) }; });
 if (mticks.minGap < 12) bad.push(`mobile y labels overlap: ${JSON.stringify(mticks)}`);
-await m.setInputFiles('#file', [`${out}/_test.jpg`, ...extraFiles]); await sleep(1500); await m.locator('.bottom').screenshot({ path: `${out}/10-mobile-bottom-panel.png` });
-for (const lg of ['zh', 'ms']) { const p = await open(`bottom-${lg}`, `lang=${lg}&autoplay=0&t=30`, { width: 1440, height: 900 }); await p.locator('.bottom').screenshot({ path: `${out}/10-desktop-bottom-${lg}.png` }); }
+await m.setInputFiles('#file', [`${out}/_test.jpg`, ...extraFiles]); await m.waitForFunction((n) => window.__mr.media().length >= n, 1 + extraFiles.length, { timeout: 30000 }); await m.locator('.bottom').screenshot({ path: `${out}/10-mobile-bottom-panel.png` });
+for (const lg of ['zh', 'ms']) { const p = await open(`bottom-${lg}`, `lang=${lg}&autoplay=0&t=30`, { width: 1440, height: 900 }); await p.locator('.bottom').screenshot({ path: `${out}/10-desktop-bottom-${lg}.png` }); await p.close(); }
 await m.evaluate(() => document.querySelector('#chart .cluster')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))); await sleep(300); await noScroll(m, 'mobile picker open'); await m.keyboard.press('Escape');
 for (const [w, h] of [[1280, 800], [1920, 1080]]) { const q = await open(`desktop-${w}`, 'lang=en&autoplay=0', { width: w, height: h }); await q.close(); }
 const overflow = await m.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (overflow > 1) bad.push(`mobile horizontal overflow ${overflow}px`);
+await runRuleChecks({ browser, base, bad, errors, out });
 await browser.close();
 console.log(JSON.stringify({ c0, c1, nightShown, after, placed, loading, heic, heicHow, onTrail, ticks, mticks, batchSeen, batchMs, restored, afterClear, anchored, overlaps, cpLabels }));
 console.log(bad.length ? 'BAD\n' + bad.join('\n') : 'smoke OK');
