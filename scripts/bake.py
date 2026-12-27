@@ -76,15 +76,6 @@ json.dump(dict(trail=trail, checkpoints=CPS, places=extras, peaks=peaks, kmMarke
 print('trail', len(pts), round(cum), 'm; dem', meta['min'], meta['max'])
 for c in CPS: print(c['id'], c['along'], 'snap', c['snapM'], 'ele', c['ele'], 'dem', c['demEle'])
 print(km)
-# ---- Borneo inset (Natural Earth 10m land, public domain) ----
-land = json.load(open('ne_land_10m.json'))
-rings = []
-for f in land['features']:
-    g = f['geometry']; polys = g['coordinates'] if g['type'] == 'MultiPolygon' else [g['coordinates']]
-    for poly in polys:
-        r = poly[0]; lons = [p[0] for p in r]; lats = [p[1] for p in r]
-        if max(lons) < 108 or min(lons) > 120 or max(lats) < -5 or min(lats) > 8: continue
-        if len(r) < 30: continue
-        rings.append([[round(p[0], 2), round(p[1], 2)] for p in r[::12]])
-json.dump(dict(source='Natural Earth 1:10m land (public domain)', bbox=[108, -4.5, 120, 7.6], rings=rings), open('out/inset.json', 'w'), separators=(',', ':'))
+# world.json and malaysia.json are committed Natural Earth outlines (SDD 008). This script does not regenerate them.
+# After copying out/ into public/data/, run: node scripts/data-check.mjs --write
 import os; print({f: os.path.getsize('out/'+f) for f in os.listdir('out')})

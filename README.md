@@ -6,7 +6,7 @@
 
 <p align="center"><img src="docs/screenshots/mobile.jpg" width="280" alt="Mobile layout"></p>
 
-Live (after the first Pages deploy): https://noowxela.github.io/mount-replay/
+Live: https://noowxela.github.io/mount-replay/
 
 ## Features
 
@@ -26,7 +26,7 @@ Live (after the first Pages deploy): https://noowxela.github.io/mount-replay/
 **Data pipeline** (`scripts/bake.py`, run once offline; output committed in `public/data/`):
 1. Mosaic two Copernicus GLO-30 tiles (N05/N06 E116) and resample them bilinearly to a 721×721 grid (~30.6 m) over 22×22 km → `terrain.bin` (int16) + `terrain.json`.
 2. Pull the summit trail ways, shelters, peaks and km posts from OpenStreetMap (Overpass), chain the ways into one line, sample DEM heights along it and snap the checkpoints to it → `trail.json`.
-3. Clip the Natural Earth 1:10m land polygons around Borneo for the location inset → `inset.json`.
+3. World and Malaysia outlines (`world.json`, `malaysia.json`) are committed Natural Earth clips used by `src/inset.ts`. `bake.py` does not regenerate them yet. After any bake, copy outputs into `public/data/` and run `npm run data`.
 
 **Placement rules** for uploaded files (`src/main.ts`, `placeMedia`):
 - **Has GPS**: if it is within `TRAIL_RADIUS_M = 300` m of the OSM trail line, it snaps to the nearest trail point. Its time is the capture time if that falls inside the climb, otherwise the typical time at that point. **If it is further away, it is not placed at all**, whatever its time.
@@ -38,7 +38,7 @@ Live (after the first Pages deploy): https://noowxela.github.io/mount-replay/
 
 - **Terrain**: Copernicus GLO-30 DEM. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Fetched from the AWS Open Data `copernicus-dem-30m` bucket. Heights are exaggerated 1.6× in the view.
 - **Trail, checkpoints, peaks, km posts**: © OpenStreetMap contributors, available under the Open Database License (ODbL): https://www.openstreetmap.org/copyright
-- **Borneo outline**: Natural Earth (public domain).
+- **World and Malaysia outlines**: Natural Earth (public domain).
 - **Cited heights and walking times**: Timpohon Gate 1,866 m, Laban Rata 3,270 m, Low's Peak 4,095 m, and walking times (Timpohon → Laban Rata 3–6 h, Laban Rata → Low's Peak 2–4 h) come from Wikipedia, "Mount Kinabalu" (fetched 2026-10-14). Shelter heights are from OSM `ele` tags. The ~8.7 km trail length is the figure on the park's trail signposts.
 - **Test fixture**: `scripts/fixtures/heic-iphone7.heic` is from the [exifr](https://github.com/MikeKovarik/exifr) test fixtures (MIT).
 - **Libraries**: three.js (MIT), exifr (MIT), libheif-js (LGPL-3.0, loaded as a separate worker chunk), heic2any (MIT, fallback).
@@ -53,13 +53,14 @@ Live (after the first Pages deploy): https://noowxela.github.io/mount-replay/
 
 ## Development
 
-Requires Node 20+ (developed on Node 22) and Google Chrome for the smoke check.
+Requires Node 24+ (see `.nvmrc`) and Google Chrome for the smoke check.
 
 ```sh
 npm i
 npm run dev            # Vite dev server (default http://localhost:5173; use --port to change)
 npm run typecheck
 npm run i18n           # EN / zh / ms key parity
+npm run lint           # docs links, data manifest, cited heights
 npm run build          # typecheck + production build into dist/
 npx vite preview --port 4173 --host 127.0.0.1 &
 npm run smoke -- http://127.0.0.1:4173/ shots          # Playwright smoke check + screenshots
@@ -67,32 +68,9 @@ npm run smoke:base     # same check on a production build served under /mount-re
 node scripts/bench-import.mjs http://127.0.0.1:4173/ 20  # import timing for 20 HEIC photos
 ```
 
-The smoke check covers desktop and mobile, the three languages, the night card, the cameras, EXIF placement, the trail filter, HEIC decoding and its loading state, batched import order, marker overlap and the 100 m ticks. It fails on any console error. Set `CHROME_PATH` if Chrome is not in `/Applications`.
+The smoke check covers desktop and mobile, the three languages, the night card, the cameras, EXIF placement, the trail filter, HEIC decoding and its loading state, batched import order, marker overlap, 100 m ticks, reduced motion, client-side import, panel chrome, and the 300 m / 90 min placement boundaries. It fails on any console error. Set `CHROME_PATH` if Chrome is not on `PATH` or in the macOS app bundle. CI runs typecheck, i18n, lint, build, smoke and smoke:base.
 
-To rebuild the data, run `scripts/bake.py` (Python with numpy and tifffile) with the two GLO-30 tiles, an Overpass JSON and the Natural Earth land file in the working directory. These raw inputs are git-ignored.
-
-## Project structure
-
-```
-index.html              page shell and panels
-src/main.ts             state, replay loop, labels, transport, media placement
-src/data.ts             data loading, typical itinerary, trail helpers
-src/terrain.ts          Three.js dot/contour terrain and cameras
-src/chart.ts            elevation panel (SVG)
-src/store.ts            IndexedDB persistence (local only)
-src/media.ts            file import: EXIF / QuickTime metadata, HEIC, thumbnails, batching
-src/heic.worker.ts      HEIC → JPEG worker (libheif WASM + OffscreenCanvas)
-src/inset.ts            Borneo location inset
-src/i18n.ts             EN / 中文 / BM strings
-src/styles.css          styles
-public/data/            baked terrain, trail and inset data
-scripts/bake.py         data pipeline
-scripts/smoke.mjs       Playwright smoke check
-scripts/bench-import.mjs  import benchmark
-scripts/i18n-check.mjs  translation key check
-docs/screenshots/       README images
-.github/workflows/deploy.yml  GitHub Pages deploy
-```
+To rebuild terrain and trail, run `scripts/bake.py` (Python with numpy and tifffile) with the two GLO-30 tiles and an Overpass JSON in the working directory. These raw inputs are git-ignored.
 
 ## Privacy
 

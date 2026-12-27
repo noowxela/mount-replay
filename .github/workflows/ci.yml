@@ -10,4 +10,13 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run i18n
+      - run: npm run lint
       - run: npm run build
+      - name: Smoke
+        run: |
+          set -euo pipefail
+          export CHROME_PATH="${CHROME_PATH:-$(command -v google-chrome || command -v google-chrome-stable)}"
+          npx vite preview --port 4173 --host 127.0.0.1 >/tmp/preview.log 2>&1 &
+          for i in $(seq 1 50); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 0.2; done
+          npm run smoke -- http://127.0.0.1:4173/ shots
+          npm run smoke:base
