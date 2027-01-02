@@ -20,7 +20,8 @@
     "data": "node scripts/data-check.mjs --write",
     "test": "npm run i18n && npm run lint",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:base": "node scripts/smoke-base.mjs"
+    "smoke:base": "node scripts/smoke-base.mjs",
+    "bench": "node scripts/bench.mjs"
   },
   "dependencies": {
     "exifr": "^7.1.3",
